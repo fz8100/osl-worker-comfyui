@@ -1,0 +1,28 @@
+name: build-image
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+env:
+  BASE: runpod/worker-comfyui:5.10.0-base
+  IMAGE: ghcr.io/${{ github.repository_owner }}/osl-worker-comfyui
+  TAG: 5.10.0-osl1
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: imjasonh/setup-crane@v0.4
+      - name: Log in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | crane auth login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Append config layer to the official image (registry to registry, no local docker build)
+        run: |
+          mkdir -p layer/comfyui && cp extra_model_paths.yaml layer/comfyui/
+          tar -C layer -cf layer.tar comfyui
+          crane append --platform linux/amd64 -b "$BASE" -f layer.tar -t "$IMAGE:$TAG"
+          crane mutate "$IMAGE:$TAG" -l org.opencontainers.image.source=https://github.com/${{ github.repository }} -t "$IMAGE:$TAG"
+          crane digest "$IMAGE:$TAG"
+          crane export "$IMAGE:$TAG" - | tar -xOf - comfyui/extra_model_paths.yaml
