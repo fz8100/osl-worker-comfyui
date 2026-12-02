@@ -7,9 +7,11 @@ permissions:
   contents: read
   packages: write
 env:
-  BASE: runpod/worker-comfyui:5.10.0-base
+  # osl1 = runpod/worker-comfyui:5.10.0-base + extra_model_paths.yaml (already in this registry, so appending
+  # to it re-uses the 15 GB of base layers instead of copying them again from Docker Hub).
+  BASE: ghcr.io/${{ github.repository_owner }}/osl-worker-comfyui:5.10.0-osl1
   IMAGE: ghcr.io/${{ github.repository_owner }}/osl-worker-comfyui
-  TAG: 5.10.0-osl1
+  TAG: 5.10.0-osl2
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,11 +20,16 @@ jobs:
       - uses: imjasonh/setup-crane@v0.4
       - name: Log in to ghcr.io
         run: echo "${{ secrets.GITHUB_TOKEN }}" | crane auth login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: Append config layer to the official image (registry to registry, no local docker build)
+      - name: Append config + startup copy script, set CMD (registry to registry, no local docker build)
         run: |
-          mkdir -p layer/comfyui && cp extra_model_paths.yaml layer/comfyui/
-          tar -C layer -cf layer.tar comfyui
+          mkdir -p layer/comfyui
+          cp extra_model_paths.yaml layer/comfyui/
+          install -m 755 osl-start.sh layer/osl-start.sh
+          tar -C layer --owner=0 --group=0 -cf layer.tar comfyui osl-start.sh
           crane append --platform linux/amd64 -b "$BASE" -f layer.tar -t "$IMAGE:$TAG"
-          crane mutate "$IMAGE:$TAG" -l org.opencontainers.image.source=https://github.com/${{ github.repository }} -t "$IMAGE:$TAG"
+          crane mutate "$IMAGE:$TAG" --cmd /osl-start.sh \
+            -l org.opencontainers.image.source=https://github.com/${{ github.repository }} -t "$IMAGE:$TAG"
           crane digest "$IMAGE:$TAG"
-          crane export "$IMAGE:$TAG" - | tar -xOf - comfyui/extra_model_paths.yaml
+          crane config "$IMAGE:$TAG" | jq -c '.config.Cmd'
+          crane export "$IMAGE:$TAG" - | tar -xOf - comfyui/extra_model_paths.yaml | head -3
+          crane export "$IMAGE:$TAG" - | tar -tvf - osl-start.sh

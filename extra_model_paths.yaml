@@ -1,5 +1,16 @@
-# Same as runpod/worker-comfyui's file, plus the modern ComfyUI folder names it lacks
-# (diffusion_models, text_encoders, latent_upscale_models, model_patches).
+# 1) osl_local: model files copied to the worker's local disk at startup by /osl-start.sh (searched first).
+# 2) runpod_worker_comfy: the RunPod volume itself (fallback for anything not copied yet). Same as
+#    runpod/worker-comfyui's file, plus the modern ComfyUI folder names it lacks
+#    (diffusion_models, text_encoders, latent_upscale_models, model_patches).
+osl_local:
+  base_path: /models-local
+  text_encoders: text_encoders/
+  vae: vae/
+  upscale_models: upscale_models/
+  diffusion_models: diffusion_models/
+  latent_upscale_models: latent_upscale_models/
+  model_patches: model_patches/
+  loras: loras/
 runpod_worker_comfy:
   base_path: /runpod-volume
   checkpoints: models/checkpoints/
