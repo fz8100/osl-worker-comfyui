@@ -11,7 +11,7 @@ env:
   # to it re-uses the 15 GB of base layers instead of copying them again from Docker Hub).
   BASE: ghcr.io/${{ github.repository_owner }}/osl-worker-comfyui:5.10.0-osl1
   IMAGE: ghcr.io/${{ github.repository_owner }}/osl-worker-comfyui
-  TAG: 5.10.0-osl2
+  TAG: 5.10.0-osl3
 jobs:
   build:
     runs-on: ubuntu-latest

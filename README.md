@@ -15,6 +15,7 @@
 | :-- | :-- |
 | `5.10.0-osl1` | base + model folder mappings |
 | `5.10.0-osl2` | osl1 + local copy at startup (`osl-start.sh`) |
+| `5.10.0-osl3` | osl2 + per-chunk retries with backoff, failed chunks re-run with fewer readers |
 
 Built by `.github/workflows/build.yml` with `crane append` / `crane mutate` (registry to registry, no Docker
 needed). `Dockerfile` is the equivalent reference build.

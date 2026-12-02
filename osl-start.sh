@@ -47,12 +47,26 @@ copy_set() { # $1 label, $2 space-separated relative paths
     rm -f "$jobs"
     return 0
   fi
-  for attempt in 1 2; do
-    xargs -r -P "$P" -L1 bash -c 'dd if="$0" of="$1" bs=16M skip=$(($2 * CH)) seek=$(($2 * CH)) count=$CH conv=notrunc status=none' <"$jobs"
-    rc=$?
-    [ $rc -eq 0 ] && break
-    log "$label: copy attempt $attempt had read errors (xargs rc=$rc), retrying"
+  # Each chunk retries 3× with backoff; chunks that still fail are re-run in later rounds with half the readers
+  # (the global volume returns EIO/EAGAIN under heavy parallel reads, seen in US-MO-1 on 2 Dec 2026).
+  local chunk_cmd round p=$P n
+  chunk_cmd='for t in 1 2 3; do dd if="$0" of="$1" bs=16M skip=$(($2 * CH)) seek=$(($2 * CH)) count=$CH conv=notrunc status=none 2>/dev/null && exit 0; sleep $((t * 2)); done; echo "$0 $1 $2" >>"$FAILED"; exit 0'
+  rc=1
+  for round in 1 2 3 4 5; do
+    FAILED=$(mktemp)
+    export FAILED
+    xargs -r -P "$p" -L1 bash -c "$chunk_cmd" <"$jobs"
+    if [ ! -s "$FAILED" ]; then
+      rc=0
+      rm -f "$FAILED"
+      break
+    fi
+    n=$(wc -l <"$FAILED")
+    log "$label: round $round: $n chunk(s) failed after retries; re-running them with $((p > 2 ? p / 2 : 1)) readers"
+    mv -f "$FAILED" "$jobs"
+    p=$((p > 2 ? p / 2 : 1))
   done
+  [ "$rc" -eq 0 ] || log "$label: WARNING copy failed after 5 rounds; ComfyUI will read these files from the volume (very slow)"
   for rel in $list; do
     part="$DST/.partial/$rel" dst="$DST/$rel" src="$SRC/$rel"
     [ -f "$part" ] || continue
