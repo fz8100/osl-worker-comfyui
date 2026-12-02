@@ -31,5 +31,5 @@ jobs:
             -l org.opencontainers.image.source=https://github.com/${{ github.repository }} -t "$IMAGE:$TAG"
           crane digest "$IMAGE:$TAG"
           crane config "$IMAGE:$TAG" | jq -c '.config.Cmd'
-          crane export "$IMAGE:$TAG" - | tar -xOf - comfyui/extra_model_paths.yaml | head -3
-          crane export "$IMAGE:$TAG" - | tar -tvf - osl-start.sh
+          # (no `crane export` checks: each one downloads the whole ~15 GB image and took ~6 min)
+          crane manifest "$IMAGE:$TAG" | jq -r '.layers[-1].digest'
