@@ -1,0 +1,17 @@
+# osl4 = osl3 + ComfyUI upgraded in place (2 Dec 2026): Qwen-Image 2.1 needs ComfyUI >= 0.37 (TextEncodeQwenImage21,
+# QwenImage21Cache) and newer comfy-kitchen / comfy-aimdo kernels for its INT8 files; runpod/worker-comfyui (even
+# 5.11.0) still pins ComfyUI 0.34.0. The base launches ComfyUI with /opt/venv, so the new requirements go there.
+ARG BASE=ghcr.io/fz8100/osl-worker-comfyui:5.10.0-osl3
+FROM ${BASE}
+ARG COMFYUI_REF=v0.46.0
+RUN set -eux; \
+    cd /tmp; \
+    wget -qO comfyui.tar.gz "https://github.com/comfyanonymous/ComfyUI/archive/refs/tags/${COMFYUI_REF}.tar.gz"; \
+    mkdir src && tar -xzf comfyui.tar.gz -C src --strip-components=1; \
+    # keep models, custom nodes, user data and our extra_model_paths.yaml; replace the code
+    rm -rf src/models src/custom_nodes src/user src/input src/output; \
+    cp -a src/. /comfyui/; \
+    rm -rf /tmp/src /tmp/comfyui.tar.gz; \
+    uv pip install --python /opt/venv/bin/python -r /comfyui/requirements.txt; \
+    cd /comfyui && grep -q "TextEncodeQwenImage21" comfy_extras/nodes_qwen.py; \
+    timeout 300 /opt/venv/bin/python main.py --quick-test-for-ci --cpu
