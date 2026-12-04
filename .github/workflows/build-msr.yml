@@ -1,0 +1,38 @@
+name: build-msr
+# osl5 = osl4 + ComfyUI-LTX2.5-MSR (multi-subject reference conditioning for LTX-2.5, 4 Dec 2026).
+# The node pack is one Python file that imports only ComfyUI/torch (reviewed), so it is appended as a plain layer:
+# no docker build, no pip install. Pinned to a reviewed commit; bump MSR_REF to update.
+on:
+  workflow_dispatch:
+    inputs:
+      msr_ref:
+        description: ComfyUI-LTX2.5-MSR commit
+        default: 03061c18f8a79d26f3c63931dd8e28f5e5d872a6
+permissions:
+  contents: read
+  packages: write
+env:
+  BASE: ghcr.io/${{ github.repository_owner }}/osl-worker-comfyui:5.10.0-osl4
+  IMAGE: ghcr.io/${{ github.repository_owner }}/osl-worker-comfyui
+  TAG: 5.10.0-osl5
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: imjasonh/setup-crane@v0.4
+      - name: Log in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | crane auth login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Fetch node pack at the pinned commit
+        run: |
+          mkdir -p layer/comfyui/custom_nodes
+          git clone -q https://github.com/liconstudio/ComfyUI-LTX2.5-MSR layer/comfyui/custom_nodes/ComfyUI-LTX2.5-MSR
+          git -C layer/comfyui/custom_nodes/ComfyUI-LTX2.5-MSR checkout -q "${{ inputs.msr_ref }}"
+          rm -rf layer/comfyui/custom_nodes/ComfyUI-LTX2.5-MSR/.git layer/comfyui/custom_nodes/ComfyUI-LTX2.5-MSR/*.json
+          ls -la layer/comfyui/custom_nodes/ComfyUI-LTX2.5-MSR
+      - name: Append layer (registry to registry)
+        run: |
+          tar -C layer --owner=0 --group=0 -cf layer.tar comfyui
+          crane append --platform linux/amd64 -b "$BASE" -f layer.tar -t "$IMAGE:$TAG"
+          crane mutate "$IMAGE:$TAG" -l org.opencontainers.image.source=https://github.com/${{ github.repository }} -t "$IMAGE:$TAG"
+          crane digest "$IMAGE:$TAG"
+          crane config "$IMAGE:$TAG" | jq -c '.config.Cmd'
